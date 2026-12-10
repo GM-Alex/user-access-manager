@@ -88,6 +88,7 @@ use function wp_redirect;
 use function wp_register_script;
 use function wp_register_style;
 use function wp_registration_url;
+use function wp_trim_excerpt;
 use function wp_upload_dir;
 use function wp_verify_nonce;
 
@@ -181,6 +182,11 @@ class Wordpress
     /**
      * @see get_post
      */
+    public function trimExcerpt(string $text, WP_Post $post): string
+    {
+        return wp_trim_excerpt($text, $post);
+    }
+
     public function getPost(
         int|string|null $id,
         string $output = OBJECT,
@@ -828,9 +834,9 @@ class Wordpress
     /**
      * @see current_user_can
      */
-    public function currentUserCan(string $capability): bool
+    public function currentUserCan(string $capability, mixed ...$arguments): bool
     {
-        return current_user_can($capability);
+        return current_user_can($capability, ...$arguments);
     }
 
     /**

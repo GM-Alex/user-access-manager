@@ -458,6 +458,7 @@ class UserAccessManager
 
         $this->wordpress->addFilter('posts_pre_query', [$frontendPostController, 'postsPreQuery'], 10, 2);
         $this->wordpress->addFilter('the_posts', [$frontendPostController, 'showPosts'], 9);
+        $this->wordpress->addFilter('get_the_excerpt', [$frontendPostController, 'showExcerpt'], 20, 2);
         $this->wordpress->addFilter('get_attached_file', [$frontendPostController, 'getAttachedFile'], 10, 2);
         $this->wordpress->addFilter('posts_where_paged', [$frontendPostController, 'showPostSql']);
         $this->wordpress->addFilter('comments_array', [$frontendPostController, 'showComment']);

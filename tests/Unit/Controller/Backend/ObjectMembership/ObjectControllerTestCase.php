@@ -245,6 +245,14 @@ abstract class ObjectControllerTestCase extends UserAccessManagerTestCase
             ->withConsecutive(...$expectedFilteredUserGroupsForObject)
             ->will($this->returnValue([]));
 
+        $wordpress = $this->getWordpress();
+        $wordpress->expects($this->any())
+            ->method('verifyNonce')
+            ->will($this->returnValue(true));
+        $wordpress->expects($this->any())
+            ->method('currentUserCan')
+            ->will($this->returnValue(true));
+
         $mainConfigClasses = [
             UserObjectController::class,
             TermObjectController::class,
@@ -255,7 +263,7 @@ abstract class ObjectControllerTestCase extends UserAccessManagerTestCase
         if (in_array($class, $mainConfigClasses) === true) {
             $objectController = new $class(
                 $this->getPhp(),
-                $this->getWordpress(),
+                $wordpress,
                 $this->getWordpressConfig(),
                 $this->getMainConfig(),
                 $this->getDatabase(),
@@ -270,7 +278,7 @@ abstract class ObjectControllerTestCase extends UserAccessManagerTestCase
         } else {
             $objectController = new $class(
                 $this->getPhp(),
-                $this->getWordpress(),
+                $wordpress,
                 $this->getWordpressConfig(),
                 $this->getDatabase(),
                 $this->getCache(),
@@ -284,6 +292,7 @@ abstract class ObjectControllerTestCase extends UserAccessManagerTestCase
         }
 
         $_POST[ObjectController::UPDATE_GROUPS_FORM_NAME] = 1;
+        $_POST['nonce'] = 'nonce';
 
         return $objectController;
     }

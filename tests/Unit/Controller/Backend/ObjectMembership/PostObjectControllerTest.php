@@ -16,6 +16,7 @@
 namespace UserAccessManager\Tests\Unit\Controller\Backend\ObjectMembership;
 
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Rule\InvocationOrder;
 use ReflectionException;
 use stdClass;
 use UserAccessManager\Controller\Backend\ObjectMembership\ObjectController;
@@ -254,6 +255,7 @@ class PostObjectControllerTest extends ObjectControllerTestCase
      * @covers ::savePostData()
      * @covers ::saveAttachmentData()
      * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
      * @throws UserGroupTypeException
      */
     public function testSaveObjectData()
@@ -269,11 +271,11 @@ class PostObjectControllerTest extends ObjectControllerTestCase
                 ['post', 1],
                 ['attachment', 3],
                 ['attachment', 3],
-                [ObjectHandler::GENERAL_POST_OBJECT_TYPE, 9]
+                [ObjectHandler::GENERAL_POST_OBJECT_TYPE, 3]
             ]
         );
 
-        $_POST['id'] = 9;
+        $_POST['id'] = '3';
         $postObjectController->savePostData(['ID' => 1]);
         $postObjectController->savePostData(['ID' => 2]);
         $postObjectController->savePostData(2);
@@ -281,6 +283,133 @@ class PostObjectControllerTest extends ObjectControllerTestCase
         self::assertEquals($attachment, $postObjectController->saveAttachmentData($attachment));
         $postObjectController->saveAttachmentData(['ID' => 3]);
         $postObjectController->saveAjaxAttachmentData();
+    }
+
+    private function assertSaveAjaxAttachmentData(
+        ?string $nonce,
+        bool $validNonce,
+        bool $canEditAttachment,
+        InvocationOrder $assignExpectation,
+        int $attachmentId = 3
+    ): void {
+        $_POST['id'] = (string) $attachmentId;
+        $_POST['nonce'] = $nonce;
+        $_POST[ObjectController::UPDATE_GROUPS_FORM_NAME] = 1;
+
+        $wordpress = $this->getWordpress();
+        $wordpress->expects($nonce === null ? $this->never() : $this->any())
+            ->method('verifyNonce')
+            ->with($nonce, 'update-post_' . $attachmentId)
+            ->will($this->returnValue($validNonce));
+        $wordpress->expects($this->any())
+            ->method('currentUserCan')
+            ->with('edit_post', $attachmentId)
+            ->will($this->returnValue($canEditAttachment));
+
+        $mainConfig = $this->getMainConfig();
+        $mainConfig->expects($this->any())
+            ->method('authorsCanAddPostsToGroups')
+            ->will($this->returnValue(true));
+
+        $userHandler = $this->getUserHandler();
+        $userHandler->expects($this->any())
+            ->method('checkUserAccess')
+            ->will($this->returnValue(false));
+
+        $userGroupHandler = $this->getUserGroupHandler();
+        $userGroupHandler->expects($this->any())
+            ->method('getFilteredUserGroups')
+            ->will($this->returnValue([]));
+        $userGroupHandler->expects($this->any())
+            ->method('getFilteredUserGroupsForObject')
+            ->will($this->returnValue([]));
+
+        $userGroupAssignmentHandler = $this->getUserGroupAssignmentHandler();
+        $userGroupAssignmentHandler->expects($assignExpectation)
+            ->method('assignObjectToUserGroups');
+
+        $postObjectController = new PostObjectController(
+            $this->getPhp(),
+            $wordpress,
+            $this->getWordpressConfig(),
+            $mainConfig,
+            $this->getDatabase(),
+            $this->getDateUtil(),
+            $this->getExtendedObjectHandler(),
+            $userHandler,
+            $userGroupHandler,
+            $userGroupAssignmentHandler,
+            $this->getAccessHandler(),
+            $this->getObjectInformationFactory()
+        );
+
+        $postObjectController->saveAjaxAttachmentData();
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataKeepsTheGroupsWhenTheSenderCannotEditTheAttachment()
+    {
+        $this->assertSaveAjaxAttachmentData('someNonce', true, false, $this->never());
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataKeepsTheGroupsWithoutAValidNonce()
+    {
+        $this->assertSaveAjaxAttachmentData('someNonce', false, true, $this->never());
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataKeepsTheGroupsWithoutANonce()
+    {
+        $this->assertSaveAjaxAttachmentData(null, true, true, $this->never());
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataKeepsTheGroupsWhenTheIdIsNoAttachment()
+    {
+        $this->assertSaveAjaxAttachmentData('someNonce', true, true, $this->never(), 1);
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataKeepsTheGroupsWhenTheIdIsUnknown()
+    {
+        $this->assertSaveAjaxAttachmentData('someNonce', true, true, $this->never(), 4);
+    }
+
+    /**
+     * @group  unit
+     * @covers ::saveAjaxAttachmentData()
+     * @covers ::isAuthorizedAttachmentRequest()
+     * @throws UserGroupTypeException
+     */
+    public function testSaveAjaxAttachmentDataSavesWithAValidNonceAndEditCapability()
+    {
+        $this->assertSaveAjaxAttachmentData('someNonce', true, true, $this->once());
     }
 
     /**
