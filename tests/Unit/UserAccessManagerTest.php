@@ -404,7 +404,7 @@ class UserAccessManagerTest extends UserAccessManagerTestCase
         $wordpress->expects($this->exactly(27))
             ->method('addAction');
 
-        $wordpress->expects($this->exactly(85))
+        $wordpress->expects($this->exactly(88))
             ->method('addFilter');
 
         $wordpress->expects($this->exactly(12))

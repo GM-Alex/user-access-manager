@@ -101,6 +101,11 @@ class PostObjectController extends ObjectController
     public function saveAjaxAttachmentData(): void
     {
         $attachmentId = (int) $this->getRequestParameter('id');
+
+        if ($this->isAuthorizedAttachmentRequest($attachmentId) === false) {
+            return;
+        }
+
         $userGroups = $this->getRequestParameter(self::DEFAULT_GROUPS_FORM_NAME);
 
         $this->saveObjectData(
@@ -108,6 +113,23 @@ class PostObjectController extends ObjectController
             $attachmentId,
             $userGroups
         );
+    }
+
+    // Runs before core's save-attachment-compat handler, so core's gate must be repeated.
+    private function isAuthorizedAttachmentRequest(int $attachmentId): bool
+    {
+        $nonce = $this->getRequestParameter('nonce');
+
+        if (is_string($nonce) === false
+            || $this->wordpress->verifyNonce($nonce, 'update-post_' . $attachmentId) === false
+            || $this->wordpress->currentUserCan('edit_post', $attachmentId) === false
+        ) {
+            return false;
+        }
+
+        $attachment = $this->objectHandler->getPost($attachmentId);
+
+        return ($attachment->post_type ?? '') === ObjectHandler::ATTACHMENT_OBJECT_TYPE;
     }
 
     public function removePostData(int|string|null $postId): void

@@ -190,6 +190,7 @@ class PostController extends ContentController
             }
 
             $post->post_content = $this->processPostContent($post);
+            $post->post_excerpt = '';
 
             if ($this->mainConfig->hidePostTypeTitle($post->post_type) === true) {
                 $post->post_title = $this->mainConfig->getPostTypeTitle($post->post_type);
@@ -236,18 +237,45 @@ class PostController extends ContentController
         return $filteredPosts;
     }
 
+    private function protectsContent(): bool
+    {
+        return $this->wordpress->isFeed() === false || $this->mainConfig->protectFeed() === true;
+    }
+
     /**
      * @throws UserGroupTypeException
      */
     public function showPosts(?array $showPosts = []): ?array
     {
-        if ($this->wordpress->isFeed() === false || $this->mainConfig->protectFeed() === true) {
+        if ($this->protectsContent() === true) {
             $showPosts = $this->filterRawPosts((array) $showPosts);
         }
 
         $this->restoreFilters();
 
         return $showPosts;
+    }
+
+    /**
+     * @throws UserGroupTypeException
+     */
+    public function showExcerpt(?string $excerpt, mixed $post = null): ?string
+    {
+        $post = $this->getPost($post ?? $this->wordpress->getPost(null));
+
+        if ($post === false
+            || ($this->posts[$post] ?? null) === $post
+            || $this->protectsContent() === false
+            || $this->accessHandler->checkObjectAccess($post->post_type, $post->ID) === true
+        ) {
+            return $excerpt;
+        }
+
+        $restrictedPost = clone $post;
+        $restrictedPost->post_content = $this->processPostContent($post);
+        $restrictedPost->post_excerpt = '';
+
+        return $this->wordpress->trimExcerpt('', $restrictedPost);
     }
 
     /**

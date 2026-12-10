@@ -260,8 +260,22 @@ class PostControllerTest extends UserAccessManagerTestCase
         $post->post_title = ($title === null) ? "title{$id}" : $title;
         $post->post_content = ($content === null) ?
             "[LOGIN_FORM] content{$id}<!--more-->text<!--more-->\\contentAfter" : $content;
+        $post->post_excerpt = "excerpt{$id}";
         $post->comment_status = ($closed === true) ? 'close' : 'open';
         $post->post_mime_type = $postMimeType;
+
+        return $post;
+    }
+
+    private function getRestrictedPost(
+        int $id,
+        string $postType,
+        ?string $title,
+        string $content,
+        bool $closed = false
+    ): MockObject|WP_Post {
+        $post = $this->getPost($id, $postType, $title, $content, $closed);
+        $post->post_excerpt = '';
 
         return $post;
     }
@@ -542,8 +556,8 @@ class PostControllerTest extends UserAccessManagerTestCase
         self::assertEquals(
             [
                 $this->getPost(1),
-                $this->getPost(2, 'post', 'postTitle', '[LOGIN_FORM] content2 postContent'),
-                $this->getPost(3, 'other', null, 'postContent', true),
+                $this->getRestrictedPost(2, 'post', 'postTitle', '[LOGIN_FORM] content2 postContent'),
+                $this->getRestrictedPost(3, 'other', null, 'postContent', true),
                 5,
                 'invalid',
                 $invalidStdClassPost
@@ -552,9 +566,9 @@ class PostControllerTest extends UserAccessManagerTestCase
         );
         self::assertEquals(
             [
-                $this->getPost(6, 'page', 'postTitle', 'postContent', true),
-                $this->getPost(7, 'post', null, 'postContent'),
-                $this->getPost(8, 'other', 'postTitle', 'postContent'),
+                $this->getRestrictedPost(6, 'page', 'postTitle', 'postContent', true),
+                $this->getRestrictedPost(7, 'post', null, 'postContent'),
+                $this->getRestrictedPost(8, 'other', 'postTitle', 'postContent'),
                 9
             ],
             $frontendPostController->showPages($pages)
@@ -611,6 +625,165 @@ class PostControllerTest extends UserAccessManagerTestCase
 
         $secondResult = $controller->showPosts([$previewPost]);
         self::assertSame($previewPost, $secondResult[0]);
+    }
+
+    private function getExcerptController(
+        bool $isFeed,
+        bool $protectFeed,
+        bool $hasAccess,
+        int $accessChecks,
+        bool $hidePostType = false,
+        ?WP_Post $globalPost = null
+    ): PostController {
+        $wordpress = $this->getWordpress();
+        $wordpress->method('isFeed')->willReturn($isFeed);
+        $wordpress->method('getPost')->with(null)->willReturn($globalPost);
+        $wordpress->method('trimExcerpt')
+            ->with('')
+            ->willReturnCallback(function (string $text, WP_Post $post) {
+                return "trimmed {$post->post_content}|{$post->post_excerpt}";
+            });
+
+        $mainConfig = $this->getMainConfig();
+        $mainConfig->method('protectFeed')->willReturn($protectFeed);
+        $mainConfig->method('hidePostType')->with('post')->willReturn($hidePostType);
+        $mainConfig->method('getPostTypeContent')->with('post')->willReturn('restricted');
+        $mainConfig->method('showPostTypeContentBeforeMore')->with('post')->willReturn(false);
+
+        $objectHandler = $this->getObjectHandler();
+        $objectHandler->method('getPost')->with(3)->willReturn($this->getPost(3));
+
+        $accessHandler = $this->getAccessHandler();
+        $accessHandler->expects($this->exactly($accessChecks))
+            ->method('checkObjectAccess')
+            ->with('post', 3)
+            ->willReturn($hasAccess);
+
+        return new PostController(
+            $this->getPhp(),
+            $wordpress,
+            $this->getWordpressConfig(),
+            $mainConfig,
+            $this->getUtil(),
+            $objectHandler,
+            $this->getUserHandler(),
+            $this->getUserGroupHandler(),
+            $accessHandler,
+            $this->getDatabase()
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @covers ::protectsContent()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptTrimsTheRestrictedContentOfAPostLoadedById()
+    {
+        self::assertEquals(
+            'trimmed restricted|',
+            $this->getExcerptController(false, false, false, 1)->showExcerpt('secret excerpt', 3)
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @covers ::protectsContent()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptRestrictsTheExcerptInAProtectedFeedWithoutChangingThePost()
+    {
+        $post = $this->getPost(3);
+        $post->post_excerpt = 'secret excerpt';
+
+        self::assertEquals(
+            'trimmed restricted|',
+            $this->getExcerptController(true, true, false, 1, false, $this->getPost(4))
+                ->showExcerpt('secret excerpt', $post)
+        );
+        self::assertEquals($this->getPost(3)->post_content, $post->post_content);
+        self::assertEquals('secret excerpt', $post->post_excerpt);
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptFallsBackToTheGlobalPost()
+    {
+        self::assertEquals(
+            'trimmed restricted|',
+            $this->getExcerptController(false, false, false, 1, false, $this->getPost(3))->showExcerpt('secret')
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptKeepsTheExcerptOfAnAlreadyProcessedPost()
+    {
+        $post = $this->getPost(3);
+        $controller = $this->getExcerptController(false, false, false, 1);
+        $controller->showPosts([$post]);
+
+        self::assertEquals('excerpt', $controller->showExcerpt('excerpt', $post));
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptRestrictsAPostRemovedFromTheList()
+    {
+        $post = $this->getPost(3);
+        $controller = $this->getExcerptController(false, false, false, 2, true);
+        $controller->showPosts([$post]);
+
+        self::assertEquals('trimmed restricted|', $controller->showExcerpt('secret excerpt', $post));
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @covers ::protectsContent()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptKeepsTheExcerptWithAccess()
+    {
+        self::assertEquals(
+            'excerpt',
+            $this->getExcerptController(false, false, true, 1)->showExcerpt('excerpt', $this->getPost(3))
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @covers ::protectsContent()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptKeepsTheExcerptInAnUnprotectedFeed()
+    {
+        self::assertEquals(
+            'excerpt',
+            $this->getExcerptController(true, false, false, 0)->showExcerpt('excerpt', $this->getPost(3))
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showExcerpt()
+     * @throws UserGroupTypeException
+     */
+    public function testShowExcerptKeepsTheExcerptWithoutAPost()
+    {
+        self::assertEquals('excerpt', $this->getExcerptController(false, false, false, 0)->showExcerpt('excerpt'));
     }
 
     /**
