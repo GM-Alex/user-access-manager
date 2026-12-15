@@ -5,7 +5,7 @@ Tags: member access, user access manager, user management, access
 Requires at least: 4.7
 Requires PHP: 8.0
 Tested up to: 7.1
-Stable tag: 2.3.22
+Stable tag: 2.3.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -65,6 +65,8 @@ To stay up-to-date follow me on Twitter: [GMAlex on Twitter](http://twitter.com/
 Here you found the changes in each version.
 
     Version     Date        Changes
+
+    2.3.23      2026/12/10  Fix categories that could not be removed from a post when their term id differs from their term taxonomy id, mostly subcategories on multisite and older sites
 
     2.3.22      2026/12/01  Require a valid nonce and the edit permission of the attachment before changing its groups through the media ajax request
                             Hide the excerpt of restricted posts, also where it is loaded by id like in the post excerpt block

@@ -283,6 +283,91 @@ class TermControllerTest extends UserAccessManagerTestCase
         self::assertSame([1], $frontendTermController->showTerms([1]));
     }
 
+    private function getFieldsTermController(): TermController
+    {
+        $objectHandler = $this->getObjectHandler();
+        $objectHandler->method('isValidObjectType')->will($this->returnValue(true));
+        $objectHandler->method('getPostTypes')->will($this->returnValue([]));
+        $objectHandler->method('getTerm')->will($this->returnCallback(function ($termId) {
+            return (int) $termId === 2024 ? false : $this->getTerm((int) $termId);
+        }));
+        $objectHandler->method('getTermByTermTaxonomyId')->will($this->returnCallback(function ($termTaxonomyId) {
+            return $this->getTerm($termTaxonomyId - 1000);
+        }));
+
+        $accessHandler = $this->getAccessHandler();
+        $accessHandler->method('checkObjectAccess')->will($this->returnCallback(function ($type, $termId) {
+            return $termId !== 3;
+        }));
+
+        $mainConfig = $this->getMainConfig();
+        $mainConfig->method('lockRecursive')->will($this->returnValue(true));
+
+        $objectMapHandler = $this->getObjectMapHandler();
+        $objectMapHandler->method('getTermTreeMap')->will($this->returnValue([]));
+        $objectMapHandler->method('getTermPostMap')->will($this->returnValue([]));
+
+        return new TermController(
+            $this->getPhp(),
+            $this->getWordpress(),
+            $this->getWordpressConfig(),
+            $mainConfig,
+            $this->getUtil(),
+            $objectHandler,
+            $this->getUserHandler(),
+            $this->getUserGroupHandler(),
+            $accessHandler,
+            $objectMapHandler
+        );
+    }
+
+    /**
+     * wp_set_object_terms() only removes the terms it gets back from this query, so a
+     * term taxonomy id read as term id kept removed terms assigned.
+     *
+     * @group  unit
+     * @covers ::showTerms()
+     * @covers ::getListedTerm()
+     * @throws UserGroupTypeException
+     */
+    public function testShowTermsReadsTermTaxonomyIds()
+    {
+        self::assertSame(
+            [0 => 1001, 2 => '1002'],
+            $this->getFieldsTermController()->showTerms([1001, 1003, '1002', 0], null, ['fields' => 'tt_ids'])
+        );
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showTerms()
+     * @covers ::getListedTerm()
+     * @throws UserGroupTypeException
+     */
+    public function testShowTermsReadsTheTermIdFromTheKey()
+    {
+        $controller = $this->getFieldsTermController();
+
+        self::assertSame([1 => 3], $controller->showTerms([1 => 3, 3 => 1], null, ['fields' => 'id=>parent']));
+        self::assertSame([1 => 'a'], $controller->showTerms([1 => 'a', 3 => 'b'], null, ['fields' => 'id=>name']));
+        self::assertSame([1 => 'c'], $controller->showTerms([1 => 'c', 3 => 'd'], null, ['fields' => 'id=>slug']));
+    }
+
+    /**
+     * @group  unit
+     * @covers ::showTerms()
+     * @covers ::getListedTerm()
+     * @throws UserGroupTypeException
+     */
+    public function testShowTermsKeepsNamesAndSlugs()
+    {
+        $controller = $this->getFieldsTermController();
+
+        self::assertSame(['2024', 'name'], $controller->showTerms(['2024', 'name'], null, ['fields' => 'names']));
+        self::assertSame(['3'], $controller->showTerms(['3'], null, ['fields' => 'slugs']));
+        self::assertSame([1], $controller->showTerms([1, 3, 2024], null, ['fields' => 'ids']));
+    }
+
     /**
      * @group  unit
      * @covers ::showTerm()

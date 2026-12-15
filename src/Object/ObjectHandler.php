@@ -98,6 +98,13 @@ class ObjectHandler
         return $this->terms[$fullId];
     }
 
+    public function getTermByTermTaxonomyId(int|string $termTaxonomyId): WP_Term|bool
+    {
+        $term = $this->wordpress->getTermBy('term_taxonomy_id', $termTaxonomyId);
+
+        return ($term instanceof WP_Term) ? $term : false;
+    }
+
     private function resetDerivedObjectTypeCaches(): void
     {
         $this->objectTypes = null;

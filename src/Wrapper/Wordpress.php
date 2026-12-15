@@ -49,6 +49,7 @@ use function get_sites;
 use function get_taxonomies;
 use function get_taxonomy;
 use function get_term;
+use function get_term_by;
 use function get_userdata;
 use function get_users;
 use function got_mod_rewrite;
@@ -206,6 +207,14 @@ class Wordpress
     /**
      * @see get_term
      */
+    public function getTermBy(
+        string $field,
+        int|string $value,
+        string $taxonomy = ''
+    ): WP_Term|array|bool {
+        return get_term_by($field, $value, $taxonomy);
+    }
+
     public function getTerm(
         int|string $id,
         string $taxonomy = '',

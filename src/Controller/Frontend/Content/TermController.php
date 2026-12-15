@@ -181,33 +181,43 @@ class TermController extends ContentController
         return $this->processTerm($term);
     }
 
+    private function getListedTerm(int|string $key, mixed $value, string $fields): mixed
+    {
+        if (in_array($fields, ['id=>parent', 'id=>name', 'id=>slug'], true) === true) {
+            return $this->objectHandler->getTerm($key);
+        }
+
+        if (in_array($fields, ['names', 'slugs'], true) === true || is_numeric($value) === false) {
+            return $value;
+        }
+
+        if ((int) $value === 0) {
+            return false;
+        }
+
+        return ($fields === 'tt_ids')
+            ? $this->objectHandler->getTermByTermTaxonomyId($value)
+            : $this->objectHandler->getTerm($value);
+    }
+
     /**
      * @param WP_Term[] $terms
      * @throws UserGroupTypeException
      */
-    public function showTerms(array $terms = []): array
+    public function showTerms(array $terms = [], mixed $taxonomies = null, array $arguments = []): array
     {
-        foreach ($terms as $key => $term) {
-            $isTermId = is_numeric($term);
+        $fields = (string) ($arguments['fields'] ?? 'all');
 
-            if ($isTermId === true) {
-                if ((int) $term === 0) {
-                    unset($terms[$key]);
-                    continue;
-                }
-
-                $term = $this->objectHandler->getTerm($term);
-            }
-
-            $term = $this->processTerm($term, $isEmpty);
+        foreach ($terms as $key => $value) {
+            $term = $this->processTerm($this->getListedTerm($key, $value, $fields), $isEmpty);
 
             if ($term === false || $isEmpty === true) {
                 unset($terms[$key]);
                 continue;
             }
 
-            // The processed copy replaces the original, while a list of ids keeps its ids.
-            if ($isTermId === false) {
+            // The processed copy replaces the original, while lists of ids or names keep their values.
+            if ($value instanceof WP_Term) {
                 $terms[$key] = $term;
             }
         }

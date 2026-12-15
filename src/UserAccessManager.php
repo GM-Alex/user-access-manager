@@ -506,7 +506,7 @@ class UserAccessManager
         $frontendTermController = $this->controllerFactory->createFrontendTermController();
 
         $this->wordpress->addFilter('get_terms_args', [$frontendTermController, 'getTermArguments']);
-        $this->wordpress->addFilter('get_terms', [$frontendTermController, 'showTerms'], 20);
+        $this->wordpress->addFilter('get_terms', [$frontendTermController, 'showTerms'], 20, 3);
         $this->wordpress->addFilter('get_term', [$frontendTermController, 'showTerm'], 20, 2);
         $this->wordpress->addFilter('wp_get_nav_menu_items', [$frontendTermController, 'showCustomMenu']);
 
