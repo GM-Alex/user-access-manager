@@ -189,6 +189,31 @@ class ObjectHandlerTest extends UserAccessManagerTestCase
 
     /**
      * @group   unit
+     * @covers  ::getTermByTermTaxonomyId()
+     */
+    public function testGetTermByTermTaxonomyId()
+    {
+        $term = $this->getMockBuilder('\WP_Term')->getMock();
+
+        $wordpress = $this->getWordpress();
+        $wordpress->expects($this->exactly(3))
+            ->method('getTermBy')
+            ->withConsecutive(['term_taxonomy_id', 1001], ['term_taxonomy_id', '1002'], ['term_taxonomy_id', 1003])
+            ->will($this->onConsecutiveCalls($term, false, ['term_id' => 3]));
+
+        $objectHandler = new ObjectHandler(
+            $this->getPhp(),
+            $wordpress,
+            $this->getObjectMembershipHandlerFactory()
+        );
+
+        self::assertSame($term, $objectHandler->getTermByTermTaxonomyId(1001));
+        self::assertFalse($objectHandler->getTermByTermTaxonomyId('1002'));
+        self::assertFalse($objectHandler->getTermByTermTaxonomyId(1003));
+    }
+
+    /**
+     * @group   unit
      * @covers  ::getTerm()
      */
     public function testGetTermCacheKey()
